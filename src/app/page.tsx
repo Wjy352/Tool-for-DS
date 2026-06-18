@@ -35,7 +35,7 @@ export default function HomePage() {
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
-                onClick={() => router.push('/dashboard')}
+                onClick={() => router.push('/dashboard?demo=1')}
                 className="w-full sm:w-auto px-8 py-3.5 bg-white/10 text-white font-medium rounded-xl hover:bg-white/20 transition-colors border border-white/20 backdrop-blur-sm"
               >
                 快速体验（无需注册）
@@ -182,8 +182,10 @@ export default function HomePage() {
       </section>
 
       {/* 页脚 */}
-      <footer className="py-8 text-center text-sm text-gray-400">
-        PDD 电商数据分析仪表盘 · 数据仅在本地存储，不会上传到第三方
+      <footer className="py-8 text-center text-sm text-gray-400 space-x-4">
+        <span>PDD 电商数据分析仪表盘</span>
+        <span>·</span>
+        <a href="/privacy" className="hover:text-gray-500 underline underline-offset-2">隐私政策</a>
       </footer>
     </div>
   );

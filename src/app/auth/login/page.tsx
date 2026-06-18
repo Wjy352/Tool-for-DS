@@ -1,53 +1,38 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Mail, Lock, LogIn, Zap } from 'lucide-react';
+import { getAuth } from '@/lib/cloudbase';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [supabase, setSupabase] = useState<ReturnType<typeof createClient> | null>(null);
   const router = useRouter();
-
-  useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (url && key && url !== 'your-project-url') {
-      setSupabase(createClient(url, key));
-    }
-  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) {
-      setError('Supabase 未配置');
-      return;
-    }
-
     setLoading(true);
     setError('');
 
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-
-    if (authError) {
-      setError(authError.message);
+    try {
+      const auth = getAuth();
+      await auth.signInWithEmailAndPassword(email, password);
+      router.push('/dashboard');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '登录失败';
+      setError(msg.includes('Invalid') ? '邮箱或密码错误' : msg);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    router.push('/dashboard');
-    router.refresh();
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4" suppressHydrationWarning>
       <div className="w-full max-w-md">
-        {/* 返回首页 */}
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-gray-600 mb-6 transition-colors"
@@ -120,7 +105,7 @@ export default function LoginPage() {
 
           <button
             type="button"
-            onClick={() => router.push('/dashboard')}
+            onClick={() => router.push('/dashboard?demo=1')}
             className="w-full py-2.5 px-4 border border-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors text-sm inline-flex items-center justify-center gap-2"
           >
             <Zap className="w-4 h-4" />

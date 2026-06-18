@@ -1,34 +1,20 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Mail, Lock, UserCheck } from 'lucide-react';
+import { getAuth } from '@/lib/cloudbase';
 
 export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [supabase, setSupabase] = useState<ReturnType<typeof createClient> | null>(null);
   const router = useRouter();
-
-  useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (url && key && url !== 'your-project-url') {
-      setSupabase(createClient(url, key));
-    }
-  }, []);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!supabase) {
-      setMessage({ type: 'error', text: 'Supabase 未配置' });
-      return;
-    }
 
     if (password.length < 6) {
       setMessage({ type: 'error', text: '密码至少需要 6 位字符' });
@@ -38,23 +24,24 @@ export default function RegisterPage() {
     setLoading(true);
     setMessage(null);
 
-    const { error } = await supabase.auth.signUp({ email, password });
-
-    if (error) {
-      setMessage({ type: 'error', text: error.message });
-    } else {
+    try {
+      const auth = getAuth();
+      await auth.signUpWithEmailAndPassword(email, password);
       setMessage({
         type: 'success',
         text: '注册成功！请检查邮箱中的确认链接，点击后即可登录。',
       });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '注册失败';
+      setMessage({ type: 'error', text: msg });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4" suppressHydrationWarning>
       <div className="w-full max-w-md">
-        {/* 返回首页 */}
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-gray-600 mb-6 transition-colors"
