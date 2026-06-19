@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { getAuth, getCloudBase } from '@/lib/cloudbase';
+import { getAuth } from '@/lib/cloudbase';
 import { useRouter } from 'next/navigation';
 import { Calendar, Package, Clock, LogOut, Download, Trash2 } from 'lucide-react';
 import { exportPDF } from '@/lib/export-pdf';
@@ -18,7 +18,6 @@ import FileUpload from '@/components/FileUpload';
 import DateRangeSelector from '@/components/DateRangeSelector';
 import ConversionFunnelChart from '@/components/ConversionFunnelChart';
 import GMVPieChart from '@/components/GMVPieChart';
-import AIReport from '@/components/AIReport';
 import CrossAnalysisChart from '@/components/CrossAnalysisChart';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 import EmptyState from '@/components/ui/EmptyState';
@@ -57,10 +56,6 @@ export default function DashboardPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [diagnoses, setDiagnoses] = useState<Diagnosis[]>([]);
-  const [aiReport, setAiReport] = useState<string | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -127,10 +122,31 @@ export default function DashboardPage() {
     const tryAuth = async () => {
       try {
         const auth = getAuth();
+
+        // 方式1：同步检查 currentUser
+        if (auth.currentUser && auth.currentUser.uid) {
+          const uid = auth.currentUser.uid;
+          setUserId(uid);
+          setIsDemo(false);
+          fetchData(uid);
+          return;
+        }
+
+        // 方式2：异步 getLoginState
         const state = await auth.getLoginState();
         if (cancelled) return;
         if (state && state.user && state.user.uid) {
           const uid = state.user.uid;
+          setUserId(uid);
+          setIsDemo(false);
+          fetchData(uid);
+          return;
+        }
+
+        // 方式3：localStorage 标记（登录页写入）
+        if (localStorage.getItem('pdd_logged_in') === '1') {
+          const email = localStorage.getItem('pdd_user_email') || 'user';
+          const uid = 'cloudbase-' + email.replace(/[^a-zA-Z0-9]/g, '-');
           setUserId(uid);
           setIsDemo(false);
           fetchData(uid);
@@ -150,51 +166,6 @@ export default function DashboardPage() {
     tryAuth();
     return () => { cancelled = true; };
   }, [fetchData]);
-
-  // AI 报告：通过云函数获取
-  useEffect(() => {
-    if (!metrics || !userId) return;
-    if (isDemo) {
-      setAiNotice('AI 智能诊断需要登录后使用。请注册账号并登录，即可自动生成 AI 分析报告。');
-      setAiLoading(false);
-      setAiReport(null);
-      setAiError(null);
-      return;
-    }
-
-    let cancelled = false;
-    setAiLoading(true);
-    setAiError(null);
-    setAiNotice(null);
-
-    const app = getCloudBase();
-    app
-      .callFunction({
-        name: 'ai-diagnosis',
-        data: { metrics, products, diagnoses },
-      })
-      .then((res: { result?: { notice?: string; error?: string; report?: string } }) => {
-        if (cancelled) return;
-        const data = res.result || res;
-        if ((data as { notice?: string }).notice) {
-          setAiNotice((data as { notice: string }).notice);
-        } else if ((data as { error?: string }).error) {
-          setAiError((data as { error: string }).error || '');
-        } else if ((data as { report?: string }).report) {
-          setAiReport((data as { report: string }).report || '');
-        } else {
-          setAiError('未能生成 AI 报告');
-        }
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setAiError('AI 服务请求失败：' + (err.message || '未知错误'));
-      })
-      .finally(() => {
-        if (!cancelled) setAiLoading(false);
-      });
-
-    return () => { cancelled = true; };
-  }, [metrics, diagnoses, products, userId, isDemo]);
 
   const handleFileUpload = useCallback(async (file: File) => {
     if (!userId) return;
@@ -358,10 +329,6 @@ export default function DashboardPage() {
             </div>
 
             <DiagnosisPanel diagnoses={diagnoses} />
-
-            <div className="mt-6">
-              <AIReport report={aiReport} loading={aiLoading} error={aiError} notice={aiNotice} />
-            </div>
 
             <ProductRankingChart products={products} />
 

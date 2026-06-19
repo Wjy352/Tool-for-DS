@@ -21,6 +21,9 @@ export default function LoginPage() {
     try {
       const auth = getAuth();
       await auth.signInWithEmailAndPassword(email, password);
+      // 标记已登录，dashboard 双重检查用
+      localStorage.setItem('pdd_logged_in', '1');
+      localStorage.setItem('pdd_user_email', email);
       router.push('/dashboard');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '登录失败';

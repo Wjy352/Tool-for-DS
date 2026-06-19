@@ -1,5 +1,4 @@
 // CloudBase 云函数 — AI 智能诊断报告
-// 代理 DeepSeek API 调用，保护 API Key 不暴露给客户端
 
 const https = require('https');
 
@@ -16,11 +15,8 @@ function httpsPost(url, data, headers) {
         let chunks = '';
         res.on('data', (c) => (chunks += c));
         res.on('end', () => {
-          try {
-            resolve(JSON.parse(chunks));
-          } catch {
-            reject(new Error(`HTTP ${res.statusCode}: ${chunks.slice(0, 200)}`));
-          }
+          try { resolve(JSON.parse(chunks)); }
+          catch { reject(new Error(`HTTP ${res.statusCode}`)); }
         });
       }
     );
@@ -30,20 +26,45 @@ function httpsPost(url, data, headers) {
   });
 }
 
+// HTTP 响应包装
+function ok(data) {
+  return {
+    statusCode: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    },
+    body: JSON.stringify(data),
+  };
+}
+
 exports.main = async (event) => {
-  const { metrics, products, diagnoses } = event;
+  // CORS 预检请求
+  if (event.httpMethod === 'OPTIONS') {
+    return ok({});
+  }
+
+  // 解析参数
+  let params;
+  try {
+    params = typeof event.body === 'string' ? JSON.parse(event.body) : event;
+  } catch {
+    params = event;
+  }
+  const { metrics, products, diagnoses } = params;
 
   if (!DEEPSEEK_API_KEY) {
-    return { notice: '未配置 DeepSeek API Key。请在云函数环境变量中设置 DEEPSEEK_API_KEY。' };
+    return ok({ notice: '未配置 DeepSeek API Key。' });
   }
 
   if (!metrics) {
-    return { error: '缺少 metrics 数据' };
+    return ok({ error: '缺少 metrics 数据' });
   }
 
   // 构建 prompt
-  const topProducts = (products || [])
-    .slice(0, 5)
+  const topProducts = (products || []).slice(0, 5)
     .map((p, i) => `${i + 1}. ${p.product_name} — GMV ¥${((p.gmv || 0) / 10000).toFixed(1)}万, 转化率 ${(p.conversion_rate || 0).toFixed(1)}%`)
     .join('\n');
 
@@ -89,11 +110,10 @@ ${diagSummary || '未发现明显问题'}
     );
 
     if (result.choices && result.choices[0]) {
-      return { report: result.choices[0].message.content };
+      return ok({ report: result.choices[0].message.content });
     }
-
-    return { error: 'DeepSeek API 返回异常：' + JSON.stringify(result).slice(0, 200) };
+    return ok({ error: 'DeepSeek 返回异常' });
   } catch (err) {
-    return { error: 'AI 服务请求失败：' + (err.message || '未知错误') };
+    return ok({ error: 'AI 服务请求失败：' + (err.message || '未知错误') });
   }
 };

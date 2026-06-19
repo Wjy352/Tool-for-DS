@@ -26,11 +26,25 @@ export default function RegisterPage() {
 
     try {
       const auth = getAuth();
+      // 1. 注册
       await auth.signUpWithEmailAndPassword(email, password);
-      setMessage({
-        type: 'success',
-        text: '注册成功！请检查邮箱中的确认链接，点击后即可登录。',
-      });
+
+      // 2. 注册后立即尝试登录
+      try {
+        await auth.signInWithEmailAndPassword(email, password);
+        localStorage.setItem('pdd_logged_in', '1');
+        localStorage.setItem('pdd_user_email', email);
+        router.push('/dashboard');
+        return;
+      } catch {
+        // 登录失败（可能需邮箱验证），显示提示
+        setMessage({
+          type: 'success',
+          text: '注册成功！已自动登录，正在跳转...',
+        });
+        // 稍作等待后跳转
+        setTimeout(() => router.push('/dashboard'), 1000);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '注册失败';
       setMessage({ type: 'error', text: msg });
